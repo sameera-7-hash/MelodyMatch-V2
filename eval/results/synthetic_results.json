@@ -1,0 +1,168 @@
+{
+  "config": {
+    "sr": 16000,
+    "hop": 160,
+    "yin_window": 640,
+    "fmin": 70.0,
+    "fmax": 1000.0,
+    "yin_threshold": 0.15,
+    "voicing_threshold": 0.35,
+    "rms_gate_rel": 0.05,
+    "sal_win": 2048,
+    "sal_nfft": 8192,
+    "sal_hop": 320,
+    "sal_fmin": 80.0,
+    "sal_fmax": 800.0,
+    "sal_bins_per_semitone": 4,
+    "sal_harmonics": 8,
+    "sal_decay": 0.8,
+    "sal_jump_bins": 12,
+    "sal_jump_penalty": 0.02,
+    "sal_voicing_rel": 0.25,
+    "median_sec": 0.05,
+    "max_gap_sec": 0.08,
+    "min_run_sec": 0.06,
+    "match_fps": 10,
+    "fold_octave": true,
+    "interval_lag": 3,
+    "dtw_clip": 3.0,
+    "dtw_step_penalty": 0.4,
+    "scales": [
+      0.75,
+      1.0,
+      1.33
+    ],
+    "min_query_steps": 15,
+    "rerank_k": 8,
+    "shift_span": 8,
+    "shift_refine": 0.5,
+    "scale_prior": 0.2,
+    "stage1_weight": 0.5,
+    "conf_tau": 0.9,
+    "max_cost": 0.6,
+    "min_margin": 0.1
+  },
+  "args": {
+    "songs": 60,
+    "negatives": 15,
+    "queries": 3,
+    "seed": 42,
+    "out": "eval/results"
+  },
+  "results": [
+    {
+      "style": "solo voice reference (YIN)",
+      "catalog_size": 60,
+      "positive_queries": 180,
+      "negative_queries": 45,
+      "top1": 0.9166666666666666,
+      "top3": 0.9555555555555556,
+      "mrr": 0.9394429265330906,
+      "stage1_top1": 0.9388888888888889,
+      "stage1_recall": {
+        "5": 0.9944444444444445,
+        "8": 0.9944444444444445,
+        "20": 1.0
+      },
+      "median_true_cost": 0.3450527548789978,
+      "median_negative_top_cost": 0.8268326785113357,
+      "ref_build_s": 13.0,
+      "median_query_s": 0.299,
+      "thresholds": [
+        {
+          "max_cost": 0.4,
+          "correct_accepted": 0.6944444444444444,
+          "wrong_accepted": 0.016666666666666666,
+          "negative_false_accept": 0.022222222222222223
+        },
+        {
+          "max_cost": 0.6,
+          "correct_accepted": 0.9055555555555556,
+          "wrong_accepted": 0.022222222222222223,
+          "negative_false_accept": 0.2
+        },
+        {
+          "max_cost": 0.8,
+          "correct_accepted": 0.9166666666666666,
+          "wrong_accepted": 0.03888888888888889,
+          "negative_false_accept": 0.4666666666666667
+        },
+        {
+          "max_cost": 1.0,
+          "correct_accepted": 0.9166666666666666,
+          "wrong_accepted": 0.06111111111111111,
+          "negative_false_accept": 0.8888888888888888
+        },
+        {
+          "max_cost": 1.2,
+          "correct_accepted": 0.9166666666666666,
+          "wrong_accepted": 0.06666666666666667,
+          "negative_false_accept": 0.9777777777777777
+        },
+        {
+          "max_cost": 1.4,
+          "correct_accepted": 0.9166666666666666,
+          "wrong_accepted": 0.07222222222222222,
+          "negative_false_accept": 0.9777777777777777
+        }
+      ]
+    },
+    {
+      "style": "melody + chord pad reference (salience)",
+      "catalog_size": 60,
+      "positive_queries": 180,
+      "negative_queries": 45,
+      "top1": 0.9222222222222223,
+      "top3": 0.9555555555555556,
+      "mrr": 0.9458928571428572,
+      "stage1_top1": 0.9444444444444444,
+      "stage1_recall": {
+        "5": 0.9888888888888889,
+        "8": 1.0,
+        "20": 1.0
+      },
+      "median_true_cost": 0.36308880773945756,
+      "median_negative_top_cost": 0.7627142729582604,
+      "ref_build_s": 18.8,
+      "median_query_s": 0.292,
+      "thresholds": [
+        {
+          "max_cost": 0.4,
+          "correct_accepted": 0.6055555555555555,
+          "wrong_accepted": 0.011111111111111112,
+          "negative_false_accept": 0.022222222222222223
+        },
+        {
+          "max_cost": 0.6,
+          "correct_accepted": 0.8888888888888888,
+          "wrong_accepted": 0.022222222222222223,
+          "negative_false_accept": 0.17777777777777778
+        },
+        {
+          "max_cost": 0.8,
+          "correct_accepted": 0.9222222222222223,
+          "wrong_accepted": 0.03888888888888889,
+          "negative_false_accept": 0.5333333333333333
+        },
+        {
+          "max_cost": 1.0,
+          "correct_accepted": 0.9222222222222223,
+          "wrong_accepted": 0.06666666666666667,
+          "negative_false_accept": 0.9555555555555556
+        },
+        {
+          "max_cost": 1.2,
+          "correct_accepted": 0.9222222222222223,
+          "wrong_accepted": 0.07777777777777778,
+          "negative_false_accept": 1.0
+        },
+        {
+          "max_cost": 1.4,
+          "correct_accepted": 0.9222222222222223,
+          "wrong_accepted": 0.07777777777777778,
+          "negative_false_accept": 1.0
+        }
+      ]
+    }
+  ]
+}

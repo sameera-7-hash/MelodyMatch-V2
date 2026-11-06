@@ -1,0 +1,13 @@
+numpy>=1.26
+scipy>=1.11
+fastapi>=0.110
+uvicorn>=0.29
+python-multipart>=0.0.9
+# tests
+pytest>=8
+httpx>=0.27
+# optional: ingest_youtube.py only
+# yt-dlp
+# optional: scripts/record_hums.py --record (microphone) only
+# sounddevice
+# system tool (non-WAV browser audio, e.g. webm): ffmpeg
