@@ -7,19 +7,21 @@ The project has two parts that run in **two terminals**:
 
 | Part | Folder | Port | Open in browser |
 |---|---|---|---|
-| Backend API (Python, FastAPI) | `D:\Projects\melodymatch-v2\melodymatch-v2` | 8000 | http://127.0.0.1:8000/docs |
-| Web app (V1 design, React + Vite) | `D:\Projects\melodymatch-v2\melodymatch-frontend` | 5173 | **http://localhost:5173** ← the app |
-| Minimal test UI (optional) | `D:\Projects\melodymatch-v2\melodymatch-v2\frontend` | 5174 | http://localhost:5174 |
+| Backend API (Python, FastAPI) | repository root | 8000 | http://127.0.0.1:8000/docs |
+| Web app (V1 design, React + Vite) | `web/` | 5173 | **http://localhost:5173** ← the app |
+| Minimal test UI (optional) | `frontend/` | 5174 | http://localhost:5174 |
 
 **Fastest start (demo data):** do step 1 once, then step 3 (Terminal 1) and step 3b (Terminal 2).
 
 ---
 
-## 0. Go to the project folder (every new terminal)
+## 0. Get the code and go to the project folder (every new terminal)
 
 ```powershell
-cd D:\Projects\melodymatch-v2\melodymatch-v2
+git clone https://github.com/sameera-7-hash/MelodyMatch-V2.git   # once
+cd MelodyMatch-V2
 ```
+Every command below runs from this folder (the repository root) unless it says `cd web`.
 
 ## 1. One-time setup
 
@@ -28,7 +30,7 @@ python -m venv .venv                  # optional: isolated environment
 .\.venv\Scripts\Activate.ps1          # optional (bash: source .venv/Scripts/activate)
 pip install -r requirements.txt
 pip install sounddevice               # optional: only for recording hums from the microphone
-cd ..\melodymatch-frontend; npm install; cd ..\melodymatch-v2   # web app dependencies (tested on Node.js 24)
+cd web; npm install; cd ..   # web app dependencies (tested on Node.js 24)
 ```
 ffmpeg is only needed for non-WAV audio (webm/ogg/mp3/m4a). Check with `ffmpeg -version`.
 The web app's own microphone recordings are sent as WAV, so they do not need ffmpeg.
@@ -67,11 +69,11 @@ Or open http://127.0.0.1:8000/docs, choose `POST /api/match-melody`, then *Try i
 
 **Terminal 2** (keep the backend from step 3 or 4 running in Terminal 1):
 ```powershell
-cd D:\Projects\melodymatch-v2\melodymatch-frontend
+cd web
 npm run dev
 ```
 Open **http://localhost:5173**. Press the microphone and hum (allow the microphone), or use
-*Upload audio* with a clip under 20 seconds, e.g. `melodymatch-v2\data\demo\hum_00.wav`.
+*Upload audio* with a clip under 20 seconds, e.g. `data\demo\hum_00.wav`.
 The page calls the backend at `http://127.0.0.1:8000` directly; the backend's CORS setting allows
 `http://localhost:5173`. Keep the web app on port 5173 (if Vite says the port is busy, see
 Troubleshooting) or add the other address to `MM2_CORS_ORIGINS`.
@@ -84,14 +86,15 @@ npm run build
 ```
 (The API must then allow the site's origin; see *Allowing a frontend (CORS)* below.)
 
-Optional minimal test UI: `cd D:\Projects\melodymatch-v2\melodymatch-v2\frontend; npm install; npm run dev`,
+Optional minimal test UI: `cd frontend; npm install; npm run dev`,
 then open http://localhost:5174 (it forwards `/api` to port 8000 itself, so it needs no CORS setting).
 
 ---
 
 ## 4. Start the server with YOUR songs
 
-1. Put song audio in `data/audio/` (e.g. `data/audio/song_001.wav`).
+1. Put song audio in `data/audio/` (e.g. `data/audio/song_001.wav`). This folder is not in git:
+   song audio is copyrighted, so only the pitch lines in `data/melody.db` are committed.
 2. Copy the example catalogue and fill in one row per song:
    ```powershell
    Copy-Item data/catalog.example.csv data/catalog.csv

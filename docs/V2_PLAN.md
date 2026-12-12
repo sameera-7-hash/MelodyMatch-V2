@@ -26,7 +26,7 @@ fingerprinting needs the original recording and fails on hums.
 2. **Done:** real-hum evaluation harness: `scripts/record_hums.py` (label hums) and
    `eval/run_real_eval.py` (top-1/top-3/MRR, max_cost sweep, out-of-catalogue false accepts;
    exits with code 2 and never uses synthetic data when no hums exist). The V1 frontend design
-   (`../melodymatch-frontend`) now runs on V2: `/api/chat` and all invented data removed, WAV
+   (`web/`) now runs on V2: `/api/chat` and all invented data removed, WAV
    recording, real numbers from two additive API fields (`details[]`, `analysis.pitch_contour`).
    `frontend/` is a minimal test UI.
 3. **You provide:** catalogue audio (or run `scripts/ingest_youtube.py`) and ~50-200 *real*

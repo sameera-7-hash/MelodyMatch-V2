@@ -77,7 +77,7 @@ Windows PowerShell (and bash) are in **[README-COMMANDS.md](README-COMMANDS.md)*
 ```powershell
 # once
 pip install -r requirements.txt
-cd ..\melodymatch-frontend; npm install; cd ..\melodymatch-v2
+cd web; npm install; cd ..
 
 # Terminal 1: backend with a small demo catalogue (20 synthetic songs)
 python -m scripts.demo_synthetic
@@ -85,7 +85,7 @@ $env:MM2_DB = "data/demo.db"
 python -m uvicorn mm2.api:create_app --factory --host 127.0.0.1 --port 8000
 
 # Terminal 2: web app (the V1 design, now running on the V2 engine)
-cd ..\melodymatch-frontend; npm run dev     # open http://localhost:5173
+cd web; npm run dev     # open http://localhost:5173
 ```
 
 In the web app, upload `data/demo/hum_00.wav` (the right answers are in `data/demo/answers.json`)
@@ -112,7 +112,7 @@ Versions are the ones installed and tested on the development machine.
 | Audio decoding (optional) | ffmpeg | any recent build | Only for non-WAV uploads (MP3, M4A, OGG, WebM) |
 | Microphone CLI (optional) | sounddevice | 0.5.5 | `scripts/record_hums.py --record` only |
 | Song download (optional) | yt-dlp + yt-dlp-ejs, Node.js | 2026.12.6, 0.9.0, 24.18.0 | `scripts/ingest_youtube.py`: downloads a song, keeps only its pitch line, deletes the audio |
-| Web app (`../melodymatch-frontend`, the V1 design) | React | 19.2.8 | User interface |
+| Web app (`web/`, the V1 design) | React | 19.2.8 | User interface |
 | | Vite | 8.3.6 | Dev server (port 5173) and production build |
 | | Hand-written CSS | - | All styling (`src/App.css`): DM Sans + DM Mono, warm light/dark themes. Tailwind 4.3.3 is still installed and imported but no utility classes are used |
 | | lucide-react | 1.32.0 | Icons |
@@ -372,8 +372,8 @@ $$\text{confidence} = 100\cdot\exp\!\left(-\left(\frac{\text{cost}_2}{0.9}\right
 
 ## 6. The web app
 
-The web app is the **V1 frontend design** (`../melodymatch-frontend`, a separate git repository
-next to this folder), now running on the V2 engine. Its look, animations and sections are kept;
+The web app is the **V1 frontend design** (in [web/](web/), copied into this repository so V2
+runs on its own), now running on the V2 engine. Its look, animations and sections are kept;
 everything it says is now backed by numbers from V2. It calls no AI service.
 
 **What was changed so V1's design tells the truth about V2**
@@ -585,7 +585,7 @@ flowchart LR
 | **V2 core** (before this work) | YIN, harmonic salience, contour cleaning, subsequence DTW with transposition and tempo search, two-stage matcher, SQLite store, FastAPI service, local-file ingest, synthetic evaluation, 49 tests. |
 | **Phase 1: real-hum evaluation harness** | `scripts/record_hums.py` (import or record, label guards), `eval/run_real_eval.py` (metrics + max_cost sweep + out-of-catalogue report, no synthetic fallback), 16 new tests (65 total, all passing). |
 | **Minimal test UI** | `frontend/` React + Vite page used to test the API, checked in headless Edge. Vite pinned to 6.4.5 because `npm audit` flagged dev-server file-access advisories in 6.3.5; 0 vulnerabilities after the upgrade. |
-| **V1 frontend on the V2 engine** | `../melodymatch-frontend` connected to V2: `/api/chat` and all invented data removed, WAV recording, real numbers in every section (table in section 6). The API gained two **additive** fields, `details[]` and `analysis.pitch_contour`, with 2 new tests (67 total, all passing); `results[]` is unchanged. Checked in headless Edge. |
+| **V1 frontend on the V2 engine** | `web/` (V1 design) connected to V2: `/api/chat` and all invented data removed, WAV recording, real numbers in every section (table in section 6). The API gained two **additive** fields, `details[]` and `analysis.pitch_contour`, with 2 new tests (67 total, all passing); `results[]` is unchanged. Checked in headless Edge. |
 | **Docs and fixes** | `README-COMMANDS.md` (copy-paste terminal commands); fixed the README's broken ingest command (it was missing `--catalog`/`--audio-dir`); corrected two formulas in `docs/MATH.md` to match the code (periodic Hann window; `^0.6` compression in salience). |
 
 ---
@@ -626,7 +626,7 @@ melodymatch-v2/
 ├── README-COMMANDS.md        copy-paste terminal commands
 └── requirements.txt
 
-melodymatch-frontend/         ← the web app (V1 design, own git repository, next to melodymatch-v2/)
+web/                          ← the web app (V1 design on the V2 engine)
 ├── vite.config.js            dev server on port 5173
 └── src/
     ├── App.jsx               page shell; recording, upload and search state
