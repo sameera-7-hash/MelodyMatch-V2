@@ -1,6 +1,6 @@
 # The mathematics in V2
 
-**Windowing** Hann: w[n] = 0.5 - 0.5 cos(2*pi*n/(N-1)). Frames of length N, hop H.
+**Windowing** Hann (periodic form, used for spectra): w[n] = 0.5 - 0.5 cos(2*pi*n/N). Frames of length N, hop H.
 
 **FFT** X[k] = sum_n x[n] e^{-j 2 pi k n / N}; radix-2 splits into even/odd halves (O(N log N)).
 
@@ -10,7 +10,7 @@
 - pick first tau with d'(tau) < threshold (local minimum); refine by parabola; f0 = sr/tau
 - d' at the pick = aperiodicity; high value = unvoiced.
 
-**Harmonic salience** (full mixes) S(f) = sum_{h=1..8} 0.8^{h-1} |X(h f)|; best f per frame,
+**Harmonic salience** (full mixes) S(f) = sum_{h=1..8} 0.8^{h-1} |X(h f)|^0.6 (magnitude compressed); best f per frame,
 smoothed with a Viterbi path that penalises large pitch jumps.
 
 **Pitch scale** m = 69 + 12 log2(f / 440) (MIDI semitones). Intervals: m[k+L] - m[k], folded into

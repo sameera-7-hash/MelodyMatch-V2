@@ -76,6 +76,32 @@ def test_api_match_contract(catalog):
         assert body["analysis"]["voiced_steps"] > 15 and body["analysis"]["duration_s"] > 2
 
 
+def test_api_extra_fields_are_additive_and_consistent(catalog):
+    """`details` and `analysis.pitch_contour` are extra fields for the web UI. They must not change
+    `results` (pinned by test_api_match_contract) and must agree with it."""
+    songs, _, db = catalog
+    hum, _ = simulate_hum(np.random.default_rng(5), songs[2], CFG.sr)
+    body = TestClient(create_app(db_path=db)).post(
+        "/api/match-melody", files={"file": ("hum.wav", wav_bytes(hum), "audio/wav")}).json()
+    assert [d["id"] for d in body["details"]] == [r["id"] for r in body["results"]]
+    for d, r in zip(body["details"], body["results"]):
+        assert set(d) == {"id", "cost", "key_shift", "tempo_scale"}
+        assert d["cost"] >= 0 and d["tempo_scale"] in CFG.scales
+        # confidence is derived from cost, so the two must agree
+        assert r["confidence"] == pytest.approx(100 * np.exp(-(d["cost"] / CFG.conf_tau) ** 2), abs=0.06)
+    a = body["analysis"]
+    assert len(a["pitch_contour"]) == a["voiced_steps"]
+    assert a["pitch_min_midi"] - 1 <= np.median(a["pitch_contour"]) <= a["pitch_max_midi"] + 1
+
+
+def test_api_no_match_has_empty_details(catalog):
+    _, _, db = catalog
+    body = TestClient(create_app(db_path=db)).post(
+        "/api/match-melody", files={"file": ("x.wav", wav_bytes(np.zeros(CFG.sr * 4)), "audio/wav")}).json()
+    assert body["status"] == "no_match" and body["results"] == [] and body["details"] == []
+    assert body["analysis"]["pitch_contour"] == []
+
+
 def test_information_poor_hum_is_flagged_ambiguous(catalog):
     """Regression: this 9-note hum ends in six repeats of one note. Several songs fit it almost
     equally, so the API must say 'ambiguous' and still list the right song, not claim a winner."""

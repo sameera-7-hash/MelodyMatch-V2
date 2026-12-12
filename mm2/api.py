@@ -2,8 +2,11 @@
 
 POST /api/match-melody keeps the V1 response contract the React client already reads
 (`results[]` with id/confidence/title/artist/youtube_url, and `ai_insights`), and adds
-`status`, `reason` and a real `analysis` block (duration, voiced ratio, pitch range)
-that can replace the DEMO placeholders in the V1 UI.
+`status`, `reason` and a real `analysis` block (duration, voiced ratio, pitch range, and the
+hum's pitch line `pitch_contour`) that replaces the DEMO placeholders in the V1 UI.
+`details[]` (same order as `results[]`) gives the measured numbers behind each result:
+alignment `cost` (semitones/step), `key_shift` (semitones) and `tempo_scale`.
+`ai_insights` keeps its V1 name but is template text built from those numbers, not an AI model.
 
 status = "success"   : candidates returned, one clear winner
          "ambiguous" : candidates returned, but the top two are too close to call
@@ -70,20 +73,26 @@ def create_app(db_path: Optional[str] = None, cfg: Optional[Config] = None,
             raise HTTPException(status_code=400, detail=str(exc))
         analysis = analyse_query(audio, cfg)
         outcome = matcher.match(analysis.pitch)
-        results = []
+        results, details = [], []
         if outcome.accepted:
             results = [{"id": h.id, "confidence": round(h.confidence, 1), "title": h.title,
                         "artist": h.artist, "youtube_url": h.youtube_url} for h in outcome.hits]
+            # Extra, additive: the measured numbers behind each result, same order as `results`.
+            details = [{"id": h.id, "cost": round(h.cost, 3), "key_shift": round(h.shift, 2),
+                        "tempo_scale": h.scale} for h in outcome.hits]
         status = "no_match" if not outcome.accepted else ("ambiguous" if outcome.ambiguous else "success")
         return {
             "status": status,
             "reason": outcome.reason,
             "results": results,
+            "details": details,
             "ai_insights": _insight(outcome),
             "analysis": {"duration_s": round(analysis.duration_s, 2),
                          "voiced_ratio": round(analysis.voiced_ratio, 3),
                          "pitch_min_midi": analysis.pitch_min, "pitch_max_midi": analysis.pitch_max,
-                         "voiced_steps": int(len(analysis.pitch))},
+                         "voiced_steps": int(len(analysis.pitch)),
+                         # voiced pitch line, MIDI semitones, cfg.match_fps values per second
+                         "pitch_contour": [round(float(p), 2) for p in analysis.pitch]},
         }
 
     return app

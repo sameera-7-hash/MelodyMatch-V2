@@ -7,3 +7,7 @@ venv/
 *.egg-info/
 .DS_Store
 Thumbs.db
+node_modules/
+dist/
+# downloaded copyrighted song audio (re-download with scripts/ingest_youtube.py)
+data/audio/

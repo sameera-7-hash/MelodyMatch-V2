@@ -1,0 +1,37 @@
+{
+  "hum_00.wav": {
+    "song_id": "synth_019",
+    "start": 33,
+    "n_notes": 9,
+    "transpose": -4.138436736745863,
+    "tempo": 1.031509851962861
+  },
+  "hum_01.wav": {
+    "song_id": "synth_008",
+    "start": 28,
+    "n_notes": 11,
+    "transpose": -1.8949978219365633,
+    "tempo": 1.17304946896429
+  },
+  "hum_02.wav": {
+    "song_id": "synth_006",
+    "start": 28,
+    "n_notes": 9,
+    "transpose": -3.5152800496647507,
+    "tempo": 0.9958752821307035
+  },
+  "hum_03.wav": {
+    "song_id": "synth_012",
+    "start": 10,
+    "n_notes": 12,
+    "transpose": -1.3443786156263524,
+    "tempo": 1.198143676198635
+  },
+  "hum_04.wav": {
+    "song_id": "synth_005",
+    "start": 0,
+    "n_notes": 8,
+    "transpose": -5.360650497617722,
+    "tempo": 1.0715171542404531
+  }
+}
