@@ -106,9 +106,10 @@ function ProcessingSteps({ isLoading }) {
   );
 }
 
-function BestMatchInline({ matches, onUpload, uploadDisabled }) {
+function BestMatchInline({ matches, candidates = [], onUpload, uploadDisabled }) {
   const fileInputRef = useRef(null);
-  const top = matches?.[0];
+  const low = !matches?.length && candidates.length > 0;
+  const top = low ? candidates[0] : matches?.[0];
   const confidence = top?.confidence ?? top?.similarity ?? top?.score;
 
   return (
@@ -137,8 +138,8 @@ function BestMatchInline({ matches, onUpload, uploadDisabled }) {
         <span>Audio clip under 20 seconds</span>
       </div>
       {top && (
-        <div className="best-match-inline" aria-live="polite">
-          <span>Best match</span>
+        <div className={`best-match-inline ${low ? "is-low" : ""}`} aria-live="polite">
+          <span>{low ? "Closest song, low confidence" : "Best match"}</span>
           <div>
             <strong>{top.title}</strong>
             <small>{top.artist}</small>
@@ -150,7 +151,7 @@ function BestMatchInline({ matches, onUpload, uploadDisabled }) {
   );
 }
 
-export default function HeroRecorder({ isRecording, isLoading, audioBlob, audioUrl, recordingSeconds, inputVolume, maxDuration, matches, analysis, analyserRef, canvasRef, audioRef, onStart, onStop, onSearch, onReplay, onUpload }) {
+export default function HeroRecorder({ isRecording, isLoading, audioBlob, audioUrl, recordingSeconds, inputVolume, maxDuration, matches, candidates, analysis, analyserRef, canvasRef, audioRef, onStart, onStop, onSearch, onReplay, onUpload }) {
   const state = isRecording ? "Listening" : isLoading ? "Matching" : audioBlob ? "Melody captured" : "Ready";
   const seconds = `${Math.floor(recordingSeconds / 60).toString().padStart(2, "0")}:${Math.floor(recordingSeconds % 60).toString().padStart(2, "0")}`;
   const pitch = usePitchDetection(analyserRef, isRecording);
@@ -207,7 +208,7 @@ export default function HeroRecorder({ isRecording, isLoading, audioBlob, audioU
           <ProcessingSteps isLoading={isLoading} />
         </div>
       )}
-      {!isLoading && <BestMatchInline matches={matches} onUpload={onUpload} uploadDisabled={isRecording} />}
+      {!isLoading && <BestMatchInline matches={matches} candidates={candidates} onUpload={onUpload} uploadDisabled={isRecording} />}
       <p className="privacy-note">Your recording is analysed and not stored</p>
     </section>
   );

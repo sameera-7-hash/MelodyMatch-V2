@@ -386,3 +386,18 @@ footer { display: flex; justify-content: space-between; gap: 16px; max-width: 12
   .score-name { font-size: 20px; }
   .roll-label { font-size: 22px; }
 }
+
+/* low-confidence results: same list, no accent, so they never look like a confident answer */
+.match-list.is-low .premium-match:first-child .match-info i em { background: var(--text-muted); }
+.signal-score.is-low b { color: var(--text-secondary); }
+.best-match-inline.is-low b { color: var(--text-secondary); }
+
+/* melody lab: the user's own audio */
+.lab-view__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; margin-bottom: 12px; }
+.lab-view__head .visual-label { margin: 0; }
+.lab-play { display: inline-flex; height: 32px; align-items: center; gap: 6px; padding: 0 12px; color: var(--text); background: var(--raised); border: 1px solid var(--line); border-radius: 8px; font-size: 13px; transition: border-color 150ms var(--ease); }
+.lab-play:hover { border-color: var(--line-strong); }
+.lab-view__frame { position: relative; }
+.lab-empty { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; color: var(--text-muted); font-size: 14px; text-align: center; }
+.lab-axis { margin-top: 8px; }
+.lab-caption { margin-top: 8px; color: var(--text-secondary); font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; }

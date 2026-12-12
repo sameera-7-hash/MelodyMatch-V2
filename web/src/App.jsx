@@ -147,14 +147,14 @@ export default function App() {
   return <div className={`app-shell ${isDarkMode ? "theme-dark" : "theme-light"}`}>
     <a className="skip-link" href="#main-content">Skip to content</a><MelodyNav onToggleTheme={() => setIsDarkMode((current) => !current)} />
     <main id="main-content" className="page-content">
-      <section id="discover" className="discover-hero"><div className="intro-block"><h1>Find the song<br /><span>in your head</span></h1><p className="intro-copy">Hum, whistle or sing a few seconds of the tune. MelodyMatch compares its shape with every song in the catalogue, in any key and at any speed.</p><HeroScore /><p className="hero-note">{catalogSize === null ? "Matching by pitch tracking and dynamic time warping, no AI model" : `${catalogSize} songs in the catalogue · matched by pitch tracking and dynamic time warping, no AI model`}</p></div><HeroRecorder maxDuration={RECORDING_LIMIT} isRecording={isRecording} isLoading={isLoading} audioBlob={audioBlob} audioUrl={audioUrl} recordingSeconds={recordingSeconds} inputVolume={inputVolume} analyserRef={analyserRef} canvasRef={canvasRef} audioRef={audioRef} onStart={startRecording} onStop={stopRecording} onSearch={submitHumming} onReplay={startRecording} onUpload={handleAudioUpload} matches={matches} analysis={response?.analysis} /></section>
+      <section id="discover" className="discover-hero"><div className="intro-block"><h1>Find the song<br /><span>in your head</span></h1><p className="intro-copy">Hum, whistle or sing a few seconds of the tune. MelodyMatch compares its shape with every song in the catalogue, in any key and at any speed.</p><HeroScore /><p className="hero-note">{catalogSize === null ? "Matching by pitch tracking and dynamic time warping, no AI model" : `${catalogSize} songs in the catalogue · matched by pitch tracking and dynamic time warping, no AI model`}</p></div><HeroRecorder maxDuration={RECORDING_LIMIT} isRecording={isRecording} isLoading={isLoading} audioBlob={audioBlob} audioUrl={audioUrl} recordingSeconds={recordingSeconds} inputVolume={inputVolume} analyserRef={analyserRef} canvasRef={canvasRef} audioRef={audioRef} onStart={startRecording} onStop={stopRecording} onSearch={submitHumming} onReplay={startRecording} onUpload={handleAudioUpload} matches={matches} candidates={response?.candidates || []} analysis={response?.analysis} /></section>
       {error && <p className="error-message">{error}</p>}
       <MelodyAnalysis analysis={response?.analysis} />
       <MelodyPipeline />
-      <MatchResults matches={matches} details={response?.details} status={response?.status} reason={response?.reason} hasSearched={Boolean(response)} aiInsights={aiInsights} onSelect={setSelectedSong} />
+      <MatchResults matches={matches} details={response?.details} candidates={response?.candidates || []} status={response?.status} reason={response?.reason} hasSearched={Boolean(response)} aiInsights={aiInsights} onSelect={setSelectedSong} />
       {reasoningFeatures.length > 0 && <MatchReasoningBoard features={reasoningFeatures} />}
       <MelodyDNA analysis={response?.analysis} selectedSong={selectedSong} details={response?.details} />
-      <MelodyLab />
+      <MelodyLab audioUrl={audioUrl} isRecording={isRecording} analyserRef={analyserRef} contour={response?.analysis?.pitch_contour} />
     </main>
     <footer><span>MelodyMatch</span><span>YIN pitch tracking · subsequence DTW</span></footer>
   </div>;

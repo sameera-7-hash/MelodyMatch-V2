@@ -9,7 +9,7 @@ model. Every step can be read in the code, has a formula below, and has tests.
 
 > **Honesty note.** Every number in this README was produced by a command run on this project.
 > So far, accuracy has only been measured on **simulated** hums. Accuracy on **real human
-> humming has not been measured yet** (see [What is measured and what is not](#9-what-is-measured-and-what-is-not)).
+> humming has not been measured yet** (see [What is measured and what is not](#10-what-is-measured-and-what-is-not)).
 
 ---
 
@@ -20,30 +20,31 @@ model. Every step can be read in the code, has a formula below, and has tests.
   aperiodicity) and loud enough (RMS gate). Short gaps are filled, short blips are removed,
   and pitch intervals are folded into one octave, so an octave jump costs almost nothing.
   [mm2/dsp/yin.py](mm2/dsp/yin.py), [mm2/melody/contour.py](mm2/melody/contour.py) ·
-  [§5.3](#53-your-hum--pitch-the-yin-algorithm), [§5.5](#55-pitch--a-clean-note-line)
+  [§6.3](#63-your-hum--pitch-the-yin-algorithm), [§6.5](#65-pitch--a-clean-note-line)
 - **Matching that ignores key and tempo (relative pitch + subsequence DTW).** The melody is
   stored as pitch *changes* instead of absolute notes, and subsequence DTW lets a short hum
   line up with **any part** of a song. You can hum in any key, at any speed, and from any
   section. [mm2/match/dtw.py](mm2/match/dtw.py) ·
-  [§5.6](#56-comparing-two-note-lines-dynamic-time-warping-dtw),
-  [§5.7](#57-handling-a-different-key-and-a-different-speed)
+  [§6.6](#66-comparing-two-note-lines-dynamic-time-warping-dtw),
+  [§6.7](#67-handling-a-different-key-and-a-different-speed)
 
 ---
 
 ## Contents
 1. [What it does, in plain words](#1-what-it-does-in-plain-words)
-2. [Quick start](#2-quick-start)
-3. [Tech stack](#3-tech-stack)
-4. [The big picture](#4-the-big-picture-how-the-pieces-connect)
-5. [How matching works, step by step (with the maths)](#5-how-matching-works-step-by-step)
-6. [The web app](#6-the-web-app)
-7. [The API](#7-the-api)
-8. [Evaluation tools](#8-evaluation-tools)
-9. [What is measured and what is not](#9-what-is-measured-and-what-is-not)
-10. [Progress so far](#10-progress-so-far)
-11. [Project layout](#11-project-layout)
-12. [Settings you can tune](#12-settings-you-can-tune)
-13. [Known limits and next steps](#13-known-limits-and-next-steps)
+2. [Core concepts](#2-core-concepts)
+3. [Quick start](#3-quick-start)
+4. [Tech stack](#4-tech-stack)
+5. [The big picture](#5-the-big-picture-how-the-pieces-connect)
+6. [How matching works, step by step (with the maths)](#6-how-matching-works-step-by-step)
+7. [The web app](#7-the-web-app)
+8. [The API](#8-the-api)
+9. [Evaluation tools](#9-evaluation-tools)
+10. [What is measured and what is not](#10-what-is-measured-and-what-is-not)
+11. [Progress so far](#11-progress-so-far)
+12. [Project layout](#12-project-layout)
+13. [Settings you can tune](#13-settings-you-can-tune)
+14. [Known limits and next steps](#14-known-limits-and-next-steps)
 
 ---
 
@@ -69,13 +70,91 @@ recording; a hum is a completely different recording of the same tune.
 
 ---
 
-## 2. Quick start
+## 2. Core concepts
+
+The ideas you need to follow the rest of this README and the code, in the order the system uses
+them. Each row says what the idea is, why MelodyMatch needs it, and where to find it.
+
+### Sound and pitch
+
+| Concept | In plain words | Why it matters here | Where |
+|---|---|---|---|
+| **Digital audio, sample rate** | Sound stored as a list of numbers (*samples*), each one the air pressure at one instant. The sample rate is how many per second. | Every input is converted to **16,000 samples/s, mono**, so all later steps see the same format. | [mm2/dsp/io.py](mm2/dsp/io.py) |
+| **WAV / PCM** | The simplest audio file: raw samples (here 16-bit integers) with a small header. MP3, M4A and WebM are compressed and need a decoder. | WAV is read directly; anything else needs ffmpeg. The web app records WAV in the browser for that reason. | [mm2/dsp/io.py](mm2/dsp/io.py), [web/src/lib/wavRecorder.js](web/src/lib/wavRecorder.js) |
+| **Frequency, pitch, f0** | A note is a wave that repeats. How many times per second it repeats is its frequency in hertz (Hz); we hear it as pitch. The lowest repeating rate is the *fundamental frequency* (f0). | f0 is what we track to know which note you are humming. | §6.3 |
+| **Harmonics** | A real note also contains weaker copies at 2×, 3×, 4×… its f0. | In a full song many instruments overlap; adding up a note's harmonics is how the melody is found inside the mix. | §6.4 |
+| **Semitones, octaves, MIDI numbers** | Pitch is heard on a log scale: doubling the frequency is one **octave** (12 **semitones**). MIDI numbers count semitones (69 = A4 = 440 Hz). | All melodies are stored in semitones, so "4 semitones higher" is just **+4**, whatever the note. | §6.5, [mm2/melody/contour.py](mm2/melody/contour.py) |
+
+### Signal processing
+
+| Concept | In plain words | Why it matters here | Where |
+|---|---|---|---|
+| **Frames, hop, window** | Audio is cut into short overlapping slices (*frames*), one every *hop*. Each slice is faded in and out (*window*) so its cut edges do not add fake frequencies. | Pitch changes over time, so it is measured frame by frame: one hum frame every 10 ms. | §6.2, [mm2/dsp/windows.py](mm2/dsp/windows.py) |
+| **Fourier transform / FFT** | Rewrites a frame as a sum of sine waves and reports how strong each frequency is (the *spectrum*). The FFT is the fast way to compute it. | Used for harmonic salience (songs) and to speed up YIN. A from-scratch FFT is included for learning and tested against NumPy; the web app has the same FFT in JavaScript for its Melody lab. | §6.2, [mm2/dsp/fft.py](mm2/dsp/fft.py), [web/src/lib/dsp.js](web/src/lib/dsp.js) |
+| **Spectrum, spectrogram (STFT)** | A *spectrum* shows how strong each frequency is in one moment; a *spectrogram* stacks spectra over time (the *short-time Fourier transform*), so time runs left to right, frequency bottom to top, and loudness is colour. A hummed note shows as a stack of horizontal lines: its f0 and its harmonics. | The Melody lab draws both from your own recording, so you can see the harmonics that salience relies on. | §7, [web/src/components/LabView.jsx](web/src/components/LabView.jsx) |
+| **Autocorrelation and YIN** | Compare a sound with a delayed copy of itself; the delay where they match best is one period of the note. YIN is a refined, more reliable version of this. | Turns your hum into a pitch per frame. | §6.3, [mm2/dsp/yin.py](mm2/dsp/yin.py) |
+| **Voiced / unvoiced, RMS** | A frame is *voiced* if it has a clear pitch; breath, silence and noise are *unvoiced*. RMS is the frame's average loudness. | Only voiced frames become notes, so pauses and breaths do not count as melody. | §6.3 |
+| **Melody extraction (salience)** | For every candidate note, add up the energy at its harmonics; the best-supported note is probably the melody. | YIN expects one voice; a song mixes many. This is how a song's tune is read. | §6.4, [mm2/dsp/salience.py](mm2/dsp/salience.py) |
+| **Dynamic programming, Viterbi** | Solve a big "best path" problem by building it from small steps, remembering only the best way to reach each point. Viterbi picks the best path through per-frame guesses while penalising big jumps. | Keeps a song's melody line smooth instead of hopping between instruments. DTW below uses the same idea. | §6.4 |
+| **Median filter** | Replace each value by the middle value of its neighbours. Removes single-frame spikes without blurring real note changes. | Cleans the pitch line before matching. | §6.5 |
+
+### Melody matching
+
+| Concept | In plain words | Why it matters here | Where |
+|---|---|---|---|
+| **Query by humming** | Find a song from a sung or hummed tune, not from the recording itself. | The problem this project solves. Unlike audio fingerprinting (Shazam), the hum shares only the *tune* with the song. | §1 |
+| **Note line (pitch contour)** | The melody written as one pitch value (in semitones) every 0.1 s, with silences removed. | The only thing stored per song, and the only thing compared. | §6.5 |
+| **Transposition invariance** | You may hum in a different key. Comparing **intervals** (how much the pitch changes) instead of absolute notes ignores the key; *octave folding* also forgives octave slips. | Stage 1 uses intervals; stage 2 tries every key shift instead. | §6.7 |
+| **Tempo invariance** | You may hum faster or slower. The hum is tried at 0.75×, 1× and 1.33× speed. | Handles overall speed; DTW handles local speed changes. | §6.7 |
+| **Dynamic time warping (DTW)** | Lines up two sequences that move at different speeds by letting one stretch or skip, and reports the total mismatch. | Measures how close your hum is to a song in **semitones per step**: the *cost*. | §6.6, [mm2/match/dtw.py](mm2/match/dtw.py) |
+| **Subsequence DTW** | DTW where the short sequence may start and end anywhere inside the long one. | You can hum any part of a song, not just its opening. | §6.6 |
+| **Two-stage retrieval (shortlist + rerank)** | A cheap test on every song keeps a short list; an expensive, more exact test runs only on that list. | Keeps queries fast as the catalogue grows. | §6.8, [mm2/pipeline.py](mm2/pipeline.py) |
+| **Rejection (open-set matching)** | The hummed song may not be in the catalogue at all. If even the best match is too far (cost above `max_cost`), answer "no confident match" instead of guessing. If the top two are too close, say "ambiguous". | Prevents confident wrong answers. The closest songs are still listed separately as low-confidence `candidates`. | §6.9, §8 |
+| **Score vs probability** | The 0–100 match score is the cost on a friendlier scale. It ranks songs; it is **not** a probability that the song is right. | Read the shown numbers with that in mind. | §6.10 |
+
+### Measuring quality
+
+| Concept | In plain words | Where |
+|---|---|---|
+| **Top-1 / Top-3 accuracy** | How often the right song is ranked first / in the first three. | §10 |
+| **MRR (mean reciprocal rank)** | Average of 1 ÷ (rank of the right song): 1.0 if always first, 0.5 if always second. | §10 |
+| **False accept** | A wrong song (or a hum of a song not in the catalogue) passes the rejection test and is shown as a match. | §10 |
+| **Threshold trade-off** | A stricter `max_cost` rejects more wrong answers but also more right ones. There is no setting that wins both. | §10 |
+| **Synthetic vs real evaluation** | Simulated hums are cheap and have exact answers but are cleaner than real voices. Only real hums tell you real accuracy. | §9, §10 |
+| **95 % confidence interval** | The range the true accuracy probably lies in, given how few test hums there are. | §9 |
+
+### The running system
+
+| Concept | In plain words | Where |
+|---|---|---|
+| **REST API, JSON** | The backend answers web requests at fixed addresses (`/api/...`) with JSON data. | §8, [mm2/api.py](mm2/api.py) |
+| **FastAPI, Uvicorn (ASGI)** | FastAPI defines the API in Python; Uvicorn is the server process that runs it. `/docs` is generated automatically. | §8 |
+| **Multipart upload** | The standard way a browser sends a file in a form; the hum travels in the field `file`. | §8 |
+| **CORS** | Browsers block a page on one address (port 5173) from calling another (port 8000) unless the server allows it. The backend lists the allowed addresses. | §8, `MM2_CORS_ORIGINS` |
+| **SQLite, BLOB** | A database in a single file; each song's note line is stored as a block of raw bytes (32-bit floats). | [mm2/store.py](mm2/store.py) |
+| **Environment variables** | Settings passed to a program from the shell: `MM2_DB` (which database), `MM2_CORS_ORIGINS`, `VITE_API_URL` (where the web app finds the API). | [README-COMMANDS.md](README-COMMANDS.md) |
+| **Web Audio API** | The browser's built-in audio toolkit: microphone access, live waveform and level. | [web/src/](web/src/) |
+| **Vite dev server** | Serves the React web app during development and reloads it on every edit; `npm run build` makes the production files. | §7 |
+
+**Further reading**
+- A. de Cheveigné and H. Kawahara, *YIN, a fundamental frequency estimator for speech and music*,
+  JASA 111(4), 2002. The pitch tracker.
+- M. Müller, *Fundamentals of Music Processing*, Springer, 2015 (2nd ed. 2021). Fourier analysis,
+  DTW and music retrieval.
+- A. Ghias, J. Logan, D. Chamberlin and B. C. Smith, *Query by humming: musical information
+  retrieval in an audio database*, ACM Multimedia, 1995. The original query-by-humming idea.
+
+---
+
+## 3. Quick start
 
 Two terminals: one for the Python backend, one for the web app. Full copy-paste commands for
 Windows PowerShell (and bash) are in **[README-COMMANDS.md](README-COMMANDS.md)**.
 
 ```powershell
 # once
+git clone https://github.com/sameera-7-hash/MelodyMatch-V2.git
+cd MelodyMatch-V2
 pip install -r requirements.txt
 cd web; npm install; cd ..
 
@@ -89,14 +168,15 @@ cd web; npm run dev     # open http://localhost:5173
 ```
 
 In the web app, upload `data/demo/hum_00.wav` (the right answers are in `data/demo/answers.json`)
-or record your own hum. To use real songs, see *Start the server with YOUR songs* in
-[README-COMMANDS.md](README-COMMANDS.md).
+or record your own hum. To use the 10 real songs already in `data/melody.db`, start the server
+without `MM2_DB` (that database is the default). To add your own songs, see *Start the server with
+YOUR songs* in [README-COMMANDS.md](README-COMMANDS.md).
 
-Run the tests: `python -m pytest -q` (67 tests).
+Run the tests: `python -m pytest -q` (69 tests).
 
 ---
 
-## 3. Tech stack
+## 4. Tech stack
 
 Versions are the ones installed and tested on the development machine.
 
@@ -116,9 +196,10 @@ Versions are the ones installed and tested on the development machine.
 | | Vite | 8.3.6 | Dev server (port 5173) and production build |
 | | Hand-written CSS | - | All styling (`src/App.css`): DM Sans + DM Mono, warm light/dark themes. Tailwind 4.3.3 is still installed and imported but no utility classes are used |
 | | lucide-react | 1.32.0 | Icons |
-| | Web Audio API (browser) | - | Microphone capture encoded to WAV in the browser; live waveform and pitch readout |
+| | Web Audio API (browser) | - | Microphone capture encoded to WAV in the browser; live waveform and pitch readout; decoding the take for the Melody lab |
+| | Canvas 2D + hand-written FFT | - | Melody lab: waveform, spectrum, spectrogram and pitch line of your own audio (`src/lib/dsp.js`, `src/components/LabView.jsx`) |
 | Minimal test UI (`frontend/`) | React / Vite | 18.3.1 / 6.4.5 | Small plain-CSS page used to test the API (port 5174) |
-| Testing | pytest | 8.4.2 | 67 backend tests |
+| Testing | pytest | 8.4.2 | 69 backend tests |
 | | httpx | 0.28.1 | FastAPI test client |
 
 **What V2 deliberately does *not* use:** no librosa, no neural networks, no vector database.
@@ -127,7 +208,7 @@ V2 replaces that with the explicit steps below so that every decision can be ins
 
 ---
 
-## 4. The big picture: how the pieces connect
+## 5. The big picture: how the pieces connect
 
 There are two flows. **Adding songs** happens once per song, offline. **Matching a hum**
 happens every time a user asks.
@@ -175,19 +256,19 @@ sequenceDiagram
     P->>DB: load every song's note line (cached until the song count changes)
     P->>P: Stage 1 (all songs) → Stage 2 (top 8) → decision
     P-->>API: ranked hits + status
-    API-->>B: JSON: status, results[], details[], ai_insights, analysis (with pitch line)
+    API-->>B: JSON: status, results[], details[], candidates[], ai_insights, analysis (with pitch line)
     B-->>U: Ranked songs, "why this match", your pitch line and numbers
 ```
 
 ---
 
-## 5. How matching works, step by step
+## 6. How matching works, step by step
 
 Each step has a **plain-words** explanation, then **the maths** exactly as the code computes
 it. Default values come from [mm2/config.py](mm2/config.py); a shorter maths summary is in
 [docs/MATH.md](docs/MATH.md).
 
-### 5.1 Getting the audio ready
+### 6.1 Getting the audio ready
 *Plain words:* every input is converted to the same format: one channel, 16,000 samples per
 second, centred on zero and scaled so the loudest point is 1.
 
@@ -195,7 +276,7 @@ second, centred on zero and scaled so the loudest point is 1.
 ffmpeg. Resampling uses polyphase filtering with ratio `16000/gcd(sr,16000) : sr/gcd(sr,16000)`.
 Normalisation: $x \leftarrow (x - \bar{x}) / \max|x - \bar{x}|$.
 
-### 5.2 Cutting sound into short frames
+### 6.2 Cutting sound into short frames
 *Plain words:* pitch changes over time, so the audio is cut into short overlapping slices, and
 each slice is faded in and out so its edges do not create fake frequencies.
 
@@ -209,8 +290,10 @@ $$X[k] = \sum_{n=0}^{N-1} x[n]\, e^{-2\pi i k n / N}$$
 
 A from-scratch radix-2 Cooley–Tukey FFT is in [mm2/dsp/fft.py](mm2/dsp/fft.py) and is tested
 against NumPy's FFT. The hot paths call `numpy.fft`, which computes the same transform faster.
+The web app's Melody lab uses the same algorithm, written in JavaScript
+([web/src/lib/dsp.js](web/src/lib/dsp.js)), to draw your recording's spectrum and spectrogram.
 
-### 5.3 Your hum → pitch: the YIN algorithm
+### 6.3 Your hum → pitch: the YIN algorithm
 *Plain words:* a hummed note is a wave that repeats. YIN slides the sound against a delayed
 copy of itself and finds the smallest delay at which the two line up. That delay is one
 period of the note, and $\text{frequency} = 1/\text{period}$. If nothing lines up well, the frame is
@@ -231,7 +314,7 @@ $W = 640$ samples (40 ms), one frame every 10 ms, pitch searched between 70 and 
 5. **Voiced or not:** a frame counts as a note only if $d'(\tau) < 0.35$ (clearly periodic)
    **and** its loudness (RMS) is above 5% of the recording's 95th-percentile loudness.
 
-### 5.4 A full song → melody: harmonic salience + Viterbi
+### 6.4 A full song → melody: harmonic salience + Viterbi
 *Plain words:* YIN expects **one** voice, but a song has a singer, guitar, drums and bass all at
 once. A real note does not produce one frequency. It also produces echoes at 2×, 3×, 4×… that
 frequency (harmonics). So for every possible note, we add up the energy found at all of
@@ -259,7 +342,7 @@ RMS is above 5% of the 95th-percentile RMS.
 > **Limit:** this picks the *most prominent* pitched line. That is the melody only when the
 > melody is the loudest harmonic part of the mix. There is no vocal separation yet.
 
-### 5.5 Pitch → a clean note line
+### 6.5 Pitch → a clean note line
 *Plain words:* frequencies are converted to the musical note scale, small wobbles are smoothed
 out, tiny gaps are filled, tiny blips are dropped, and everything is resampled to **10 values
 per second**. Silent parts are removed so only the tune remains.
@@ -276,7 +359,7 @@ per second**. Silent parts are removed so only the tune remains.
 The result is the **note line**, e.g. `[62.1, 62.0, 64.1, 64.0, 65.9, …]`. For a song this is
 the only thing stored in SQLite (as 32-bit floats).
 
-### 5.6 Comparing two note lines: Dynamic Time Warping (DTW)
+### 6.6 Comparing two note lines: Dynamic Time Warping (DTW)
 *Plain words:* imagine laying your hum's note line on top of a song's note line, then letting
 your line slide to any starting point in the song, and letting it locally stretch (you held a
 note longer) or skip (you rushed). DTW finds the best way to lay it down and reports the
@@ -296,7 +379,7 @@ $$\text{cost} = \frac{1}{n}\min_j D[n-1,\,j]\qquad\text{(the hum may end anywher
 Each row depends only on the row before, so every row is computed in one vectorised NumPy
 operation. A slow, obviously-correct loop version exists only to test the fast one.
 
-### 5.7 Handling a different key and a different speed
+### 6.7 Handling a different key and a different speed
 **Different key: two tricks.**
 
 - *Intervals (stage 1):* instead of absolute notes, compare **how much the pitch changes**
@@ -312,7 +395,7 @@ operation. A slow, obviously-correct loop version exists only to test the fast o
 **Different speed:** the hum is resampled to **0.75×, 1×, and 1.33×** its length (linear
 interpolation), and each version is tried. DTW handles the remaining small speed changes.
 
-### 5.8 Two-stage matching and the ranking score
+### 6.8 Two-stage matching and the ranking score
 
 ```mermaid
 flowchart LR
@@ -341,7 +424,7 @@ stage-1 list for large catalogues. It describes 20-note windows by up/down/repea
 (27 values) plus an interval histogram (13 values), compares them by cosine similarity, and keeps
 30 songs. It is **off by default** and has not been benchmarked on a large catalogue yet.
 
-### 5.9 The decision: success, ambiguous or no match
+### 6.9 The decision: success, ambiguous or no match
 
 ```mermaid
 flowchart TD
@@ -351,13 +434,13 @@ flowchart TD
     B -- no --> T["no_match<br/>reason: too_short"]
     B -- yes --> M["Two-stage matching"]
     M --> C{"Stage-2 cost of the<br/>top-ranked song<br/>≤ 0.6 semitones/step?"}
-    C -- no --> N["no_match<br/>reason: cost_above_max<br/>(results list is empty)"]
+    C -- no --> N["no_match<br/>reason: cost_above_max<br/>(results empty; closest songs<br/>listed in candidates)"]
     C -- yes --> G{"Score gap between<br/>1st and 2nd ≥ 0.1?"}
     G -- no --> AM["ambiguous<br/>(candidates shown)"]
     G -- yes --> OK["success<br/>(candidates shown)"]
 ```
 
-### 5.10 The displayed score
+### 6.10 The displayed score
 *Plain words:* the 0–100 number shown next to each song is just the alignment cost turned
 into a friendlier scale. 100 is a perfect fit, and it drops quickly as the pitch error grows.
 **It is not a probability.**
@@ -370,7 +453,7 @@ $$\text{confidence} = 100\cdot\exp\!\left(-\left(\frac{\text{cost}_2}{0.9}\right
 
 ---
 
-## 6. The web app
+## 7. The web app
 
 The web app is the **V1 frontend design** (in [web/](web/), copied into this repository so V2
 runs on its own), now running on the V2 engine. Its look, animations and sections are kept;
@@ -382,17 +465,18 @@ everything it says is now backed by numbers from V2. It calls no AI service.
 |---|---|---|
 | "Ask the melody guide" chat + automatic AI insight | Called `/api/chat`, an AI endpoint V2 does not have | Removed. "Matcher notes" shows V2's own text. |
 | Recording with `MediaRecorder` (webm) | V2 can decode webm only through ffmpeg | Records raw samples and encodes **WAV in the browser**; echo cancellation, noise suppression and auto-gain are off (they distort pitch) |
-| Demo songs (Bekhayali 92.4 %, …) when there was no result | A *no match* answer still showed four invented songs | "No search yet" / "No confident match" / "Not enough melody heard" |
+| Demo songs (Bekhayali 92.4 %, …) when there was no result | A *no match* answer still showed four invented songs | "No search yet" / "No confident match" / "Not enough melody heard". When the hum was rejected only for being too far from every song, the **closest real songs** (`candidates[]`) are shown, clearly marked *low confidence*, with their pitch error against the 0.60 limit (a score of about 64) |
 | "DEMO" stats (18.4 s, 184–392 Hz, 94 BPM) | Invented numbers | Real duration, pitch range, melody steps and pitched time from `analysis` |
 | Pitch-contour chart | A fixed drawing | Plots **your hum's real pitch line** (`analysis.pitch_contour`); the example shape is labelled as an example |
 | Pipeline text: "pYIN", "Pinecone retrieval" | V1's stack | V2's real steps: YIN → intervals → stage 1 → stage 2 (17 key shifts × 3 speeds) → 0.6 filter → ranking |
 | "Why this match?": pitch 91 %, contour 94 %, tempo 87 % | Identical for every song | Each song's real key shift, tempo factor and average pitch error (from `details[]`) |
 | "% similarity" | The score is not a percentage or probability | "match score … / 100", with the formula shown under the list |
-| Lab readout: 22050 Hz, FFT 2048, hop 512 | V1's librosa settings | V2's settings: 16000 Hz, YIN window 640 (40 ms), hop 160 (10 ms), harmonic salience, subsequence DTW. These are copied from `mm2/config.py` and must be updated by hand if the config changes. Lab pictures are labelled *illustration*. |
+| Lab readout: 22050 Hz, FFT 2048, hop 512 | V1's librosa settings | V2's settings: 16000 Hz, YIN window 640 (40 ms), hop 160 (10 ms), harmonic salience, subsequence DTW. These are copied from `mm2/config.py` and must be updated by hand if the config changes (shown with *Show engine settings*). |
+| Lab pictures (waveform, spectrum, spectrogram, pitch) | Fixed illustrations, the same for everyone | Drawn from **your own audio**: live from the microphone while recording, then the whole take after recording or uploading. Spectrum and spectrogram are computed in the page with a hand-written FFT (`src/lib/dsp.js`, same maths as `mm2/dsp/fft.py`); the pitch view shows the line the backend's YIN extracted |
 | "Your melody taste": Bollywood 42 %, … | Entirely invented | Removed |
 
 `npm audit fix` updated Vite 8.2.1 → 8.3.6 inside the existing version range (`npm audit`: 0
-vulnerabilities afterwards). Nothing in that repository was committed.
+vulnerabilities afterwards).
 
 **Design pass ([unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky, CC BY 4.0).**
 After an audit and an agreed direction (*attentive, exact, a little warm*; a practice room with
@@ -422,9 +506,6 @@ manuscript paper), the visual layer was redone. Sections, their order and all fe
 - *Piano roll* in "Every melody has a shape": one row per semitone, one bar per held note, bar
   length = how long it was held.
 
-The previous files (including the earlier uncommitted edits) are saved in
-`D:\Projects\melodymatch-v2\unslop-backup\`.
-
 **How it was checked** (headless Microsoft Edge driven by Playwright, demo catalogue):
 - before any search the page shows "No search yet" and none of the old placeholder words
   (DEMO, Bekhayali, Pinecone, pYIN, melody guide, Bollywood, 94 BPM, similarity) appear;
@@ -438,7 +519,9 @@ The previous files (including the earlier uncommitted edits) are saved in
 - after the design pass, a scan of the rendered page found no uppercase text, no weights above 600,
   no text under 12 px, no gradients and no emoji, and every shown score equals the API value.
 
-Recording with a **real** microphone has not been tested yet.
+Recording with a **real** microphone has not been tested yet. The checks above were made before
+the low-confidence candidates and the Melody lab on your own audio were added; those two have been
+built (`npm run build`) and linted but not yet checked in a browser.
 
 **Minimal test UI.** `frontend/` in this folder is a small plain-CSS React page (record or
 upload, results, catalogue list) used to test the API. It runs on port 5174 and reaches the
@@ -446,7 +529,7 @@ backend through Vite's proxy.
 
 ---
 
-## 7. The API
+## 8. The API
 
 Run the backend and open **http://127.0.0.1:8000/docs** for interactive documentation.
 
@@ -471,6 +554,7 @@ first 4 of 59 values):
     {"id": "synth_019", "cost": 0.377, "key_shift": 4.02, "tempo_scale": 1.0},
     {"id": "synth_018", "cost": 0.748, "key_shift": 3.02, "tempo_scale": 1.0}
   ],
+  "candidates": [],
   "ai_insights": "Best alignment: 'Synthetic Song 019', cost 0.38 semitones/step, query tempo scale x1.00. Runner-up cost 0.75.",
   "analysis": {"duration_s": 5.9, "voiced_ratio": 0.988, "pitch_min_midi": 56.55, "pitch_max_midi": 74.04,
                "voiced_steps": 59, "pitch_contour": [73.38, 73.46, 73.46, 73.38]}
@@ -484,6 +568,11 @@ This demo hum was generated 4.14 semitones *below* its song (`answers.json`); th
 - `details[]`: same order as `results`; `cost` = average pitch error in semitones per step,
   `key_shift` = semitones added to the hum, `tempo_scale` = speed factor tried (0.75, 1 or 1.33).
 - `analysis.pitch_contour`: the hum's voiced pitch line in MIDI semitones, 10 values per second.
+- `candidates[]`: filled **only** when a hum was rejected for being too far from every song
+  (`reason: cost_above_max`). It lists the closest songs in ranking order with the five `results`
+  fields plus `cost`, `key_shift` and `tempo_scale`, so a page can show them as *low-confidence*
+  guesses. `results` stays `[]` in that case, so older clients still see "no match". It is `[]` on
+  every other answer, including `too_short` and `empty_catalog`. (2 tests pin this.)
 - `status`: `success` | `ambiguous` | `no_match`. On `no_match`, `results` is `[]`.
 - `reason`: `ok` | `ambiguous` | `too_short` | `empty_catalog` | `cost_above_max`.
 - `ai_insights`: kept under this name for compatibility with the V1 frontend. It is
@@ -495,7 +584,7 @@ This demo hum was generated 4.14 semitones *below* its song (`answers.json`); th
 
 ---
 
-## 8. Evaluation tools
+## 9. Evaluation tools
 
 | Tool | Data | What it reports |
 |---|---|---|
@@ -510,7 +599,7 @@ drift, ±0.25 semitone note jitter, 5% chance of a wrong note per note, vibrato,
 
 ---
 
-## 9. What is measured and what is not
+## 10. What is measured and what is not
 
 ### Measured: accuracy on simulated hums
 Command: `python -m eval.run_eval --songs 60 --queries 3 --negatives 15 --seed 42`. It was re-run
@@ -559,16 +648,16 @@ Speed on real 4-minute songs and large catalogues is **not measured** (Phase 2).
 |---|---|
 | Accuracy on **real human hums** | ❌ No labelled real hums exist yet (`data/hums/` is empty). The harness is ready. |
 | False-accept rate for real out-of-catalogue hums | ❌ Needs real hums recorded with `--out-of-catalog`. |
-| Melody extraction on **real commercial songs** | ⚠️ 6 real songs ingested (`data/melody.db`). A 12 s clip of one of them, read with the song extractor, matched it at cost 0.01–0.02; the same clip read as a hum (YIN on the full mix) ranked it first but was rejected (cost 0.93 and 1.54). Real hums against these songs are not tested. |
+| Melody extraction on **real commercial songs** | ⚠️ 10 real songs are now in `data/melody.db` (listed in `data/catalog.csv` and `data/catalog_youtube.csv`). Earlier, with 6 of them ingested, a 12 s clip of one, read with the song extractor, matched it at cost 0.01–0.02; the same clip read as a hum (YIN on the full mix) ranked it first but was rejected (cost 0.93 and 1.54). Real hums against these songs are not tested. |
 | Speed with **real 4-minute songs** and large catalogues (100–2000 songs) | ❌ Planned (Phase 2). |
 | Coarse filter recall on a large catalogue | ❌ Filter exists, off by default. |
-| `scripts/ingest_youtube.py` | ✅ Ran: 6 of 6 songs in 106 s (needs yt-dlp-ejs and a JS runtime, otherwise HTTP 403). |
+| `scripts/ingest_youtube.py` | ✅ Ran: 6 of 6 songs in 106 s on its first run (needs yt-dlp-ejs and a JS runtime, otherwise HTTP 403). The catalogue has since grown to 10 songs. |
 | Web app with a **real** microphone | ❌ Only the browser's fake test microphone was used. |
 | Docker deployment | ❌ No Dockerfile for V2 yet (Phase 5). |
 
 ---
 
-## 10. Progress so far
+## 11. Progress so far
 
 ```mermaid
 flowchart LR
@@ -585,15 +674,19 @@ flowchart LR
 | **V2 core** (before this work) | YIN, harmonic salience, contour cleaning, subsequence DTW with transposition and tempo search, two-stage matcher, SQLite store, FastAPI service, local-file ingest, synthetic evaluation, 49 tests. |
 | **Phase 1: real-hum evaluation harness** | `scripts/record_hums.py` (import or record, label guards), `eval/run_real_eval.py` (metrics + max_cost sweep + out-of-catalogue report, no synthetic fallback), 16 new tests (65 total, all passing). |
 | **Minimal test UI** | `frontend/` React + Vite page used to test the API, checked in headless Edge. Vite pinned to 6.4.5 because `npm audit` flagged dev-server file-access advisories in 6.3.5; 0 vulnerabilities after the upgrade. |
-| **V1 frontend on the V2 engine** | `web/` (V1 design) connected to V2: `/api/chat` and all invented data removed, WAV recording, real numbers in every section (table in section 6). The API gained two **additive** fields, `details[]` and `analysis.pitch_contour`, with 2 new tests (67 total, all passing); `results[]` is unchanged. Checked in headless Edge. |
+| **V1 frontend on the V2 engine** | `web/` (V1 design) connected to V2: `/api/chat` and all invented data removed, WAV recording, real numbers in every section (table in section 7). The API gained two **additive** fields, `details[]` and `analysis.pitch_contour`, with 2 new tests (67 total, all passing); `results[]` is unchanged. Checked in headless Edge. |
 | **Docs and fixes** | `README-COMMANDS.md` (copy-paste terminal commands); fixed the README's broken ingest command (it was missing `--catalog`/`--audio-dir`); corrected two formulas in `docs/MATH.md` to match the code (periodic Hann window; `^0.6` compression in salience). |
+| **One self-contained repository** | Published at [github.com/sameera-7-hash/MelodyMatch-V2](https://github.com/sameera-7-hash/MelodyMatch-V2). The web app moved in as `web/` (it was a separate folder next to the backend), so one clone runs the whole system; all docs use repository-relative paths. Checked on a fresh clone: `npm ci` + `npm run build` for both UIs and the full test suite. Song audio stays out of git (copyrighted); only pitch lines are committed. |
+| **Low-confidence candidates** | When a hum is rejected (`cost_above_max`), the API now also returns the closest songs in `candidates[]` (section 8); `results[]` and the V1 contract are unchanged. 2 new tests (69 total, all passing). The web app shows them in the hero and the results list, marked *low confidence*. |
+| **Melody lab on your own audio** | The lab's four views (waveform, frequency spectrum, spectrogram, pitch contour) now draw the user's recording instead of fixed illustrations, live while recording and for the whole take afterwards. New `web/src/lib/dsp.js` (FFT, Hann window, spectrum, STFT) and `web/src/components/LabView.jsx`. |
+| **Core concepts** | Section 2 of this README: the sound, signal-processing, matching, evaluation and web ideas the project relies on, each linked to its code. |
 
 ---
 
-## 11. Project layout
+## 12. Project layout
 
 ```
-melodymatch-v2/
+MelodyMatch-V2/               ← repository root (backend + web app)
 ├── mm2/                      ← backend package
 │   ├── config.py             all tunable numbers (one place)
 │   ├── api.py                FastAPI app: /api/health, /api/catalog, /api/match-melody
@@ -620,29 +713,38 @@ melodymatch-v2/
 │   ├── run_eval.py           synthetic evaluation
 │   ├── run_real_eval.py      real-hum evaluation
 │   └── results/              generated reports
-├── tests/                    67 pytest tests
-├── data/                     catalogue CSV example, demo DB/hums, data/hums (real hums)
+├── tests/                    69 pytest tests
+├── data/
+│   ├── catalog.example.csv   template for your own catalogue
+│   ├── catalog.csv           the 10 real songs, with local audio file names (for scripts/ingest.py)
+│   ├── catalog_youtube.csv   the same 10 songs as YouTube links (for scripts/ingest_youtube.py)
+│   ├── melody.db             real-song catalogue: metadata + pitch lines only (default MM2_DB)
+│   ├── demo.db, demo/        20-song synthetic catalogue, 5 demo hums, answers.json
+│   ├── audio/                song audio for ingest.py; NOT in git (copyrighted)
+│   └── hums/                 your labelled real hums (created by record_hums.py)
 ├── docs/                     V2_PLAN.md (roadmap), MATH.md (formula summary)
+├── web/                      ← the web app (V1 design on the V2 engine)
+│   ├── vite.config.js        dev server on port 5173
+│   └── src/
+│       ├── App.jsx               page shell; recording, upload and search state
+│       ├── App.css               all styling: tokens for both themes, layout, components
+│       ├── lib/melodyApi.js      GET /api/health, POST /api/match-melody (VITE_API_URL, default http://127.0.0.1:8000)
+│       ├── lib/wavRecorder.js    microphone → 16-bit WAV in the browser
+│       ├── lib/pitchDetection.js live pitch readout while recording (autocorrelation, display only)
+│       ├── lib/notes.js          MIDI number → note name (A♯4)
+│       ├── lib/dsp.js            FFT, Hann window, spectrum, spectrogram (STFT) for the Melody lab
+│       └── components/           HeroRecorder, StorySections (your melody, pipeline, matches,
+│                                 melody DNA, lab), LabView (the lab's four views of your audio),
+│                                 MelodyVisuals (pitch staff, illustrations),
+│                                 MusicArt, MelodyNav (WaveHero.jsx and MatchReasoningBoard.jsx
+│                                 are no longer shown)
 ├── README-COMMANDS.md        copy-paste terminal commands
 └── requirements.txt
-
-web/                          ← the web app (V1 design on the V2 engine)
-├── vite.config.js            dev server on port 5173
-└── src/
-    ├── App.jsx               page shell; recording, upload and search state
-    ├── App.css               all styling: tokens for both themes, layout, components
-    ├── lib/melodyApi.js      GET /api/health, POST /api/match-melody (VITE_API_URL, default http://127.0.0.1:8000)
-    ├── lib/wavRecorder.js    microphone → 16-bit WAV in the browser
-    ├── lib/pitchDetection.js live pitch readout while recording (autocorrelation, display only)
-    ├── lib/notes.js          MIDI number → note name (A♯4)
-    └── components/           HeroRecorder, StorySections (your melody, pipeline, matches,
-                              melody DNA, lab), MelodyVisuals (pitch staff, illustrations), MelodyNav
-                              (WaveHero.jsx and MatchReasoningBoard.jsx are no longer shown)
 ```
 
 ---
 
-## 12. Settings you can tune
+## 13. Settings you can tune
 
 All in [mm2/config.py](mm2/config.py). Values tagged **[SYNTHETIC]** were chosen on simulated
 hums and must be re-checked once real hums exist.
@@ -667,20 +769,21 @@ hums and must be re-checked once real hums exist.
 
 ---
 
-## 13. Known limits and next steps
+## 14. Known limits and next steps
 
 **Known limits**
 - Real-hum accuracy is unmeasured; all accuracy numbers come from simulated hums.
 - Melody extraction picks the most prominent pitched line and does no vocal separation, so busy
   mixes may give the wrong line.
-- The displayed score is not a probability and is not always in descending order (see 5.10).
+- The displayed score is not a probability and is not always in descending order (see 6.10).
 - On simulated hums, stage 1 alone scored a higher top-1 than the full two-stage ranking (see
-  section 9), so stage 2's benefit is not proven yet.
+  section 10), so stage 2's benefit is not proven yet.
 - Matching loops over songs in plain Python/NumPy with no parallelism; speed on large catalogues
   of real songs has not been measured.
 - The web app's lab readout copies engine settings from `mm2/config.py` by hand; change both together.
 - The web app's live "current pitch" readout uses its own simple autocorrelation in the browser,
-  for display only. Matching always uses the server's YIN result.
+  and the Melody lab's spectrum and spectrogram use its own FFT; both are for display only.
+  Matching always uses the server's YIN result.
 
 **Next steps** (detailed in [docs/V2_PLAN.md](docs/V2_PLAN.md))
 1. Record 50–200 real hums with `scripts/record_hums.py` and run `eval/run_real_eval.py`.
@@ -689,6 +792,6 @@ hums and must be re-checked once real hums exist.
 3. **Phase 3:** make the displayed score consistent with the ranking; investigate why stage 1
    alone can beat stage 2 (on tuning seeds, confirmed on a fresh seed).
 4. **Phase 4:** optional vocal separation, only if real songs show the accompaniment being tracked.
-5. **Phase 5:** Dockerfile + docker-compose, deployment settings for the web app (`VITE_API_URL`,
-   CORS), retiring the V1 backend in `D:\Projects\MelodyMatch` (its Dockerfile still runs
-   `app.main:app`; it keeps a `reference_songs/` folder), a real run of `ingest_youtube.py`.
+5. **Phase 5:** Dockerfile + docker-compose and deployment settings for the web app
+   (`VITE_API_URL`, CORS). V1 is a separate project with its own backend and is not part of
+   this repository.

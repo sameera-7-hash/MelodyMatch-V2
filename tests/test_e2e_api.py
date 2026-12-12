@@ -94,11 +94,38 @@ def test_api_extra_fields_are_additive_and_consistent(catalog):
     assert a["pitch_min_midi"] - 1 <= np.median(a["pitch_contour"]) <= a["pitch_max_midi"] + 1
 
 
+def test_api_rejected_hum_lists_low_confidence_candidates(catalog):
+    """When the best cost is above max_cost, `results` stays [] (V1 no-match contract) and the
+    closest songs are listed in `candidates`, ranked as the matcher ranked them, with their numbers."""
+    songs, _, db = catalog
+    strict = Config(max_cost=0.0)                     # every hum is rejected
+    hum, _ = simulate_hum(np.random.default_rng(5), songs[2], CFG.sr)
+    body = TestClient(create_app(db_path=db, cfg=strict)).post(
+        "/api/match-melody", files={"file": ("hum.wav", wav_bytes(hum), "audio/wav")}).json()
+    assert body["status"] == "no_match" and body["reason"] == "cost_above_max"
+    assert body["results"] == [] and body["details"] == []
+    cands = body["candidates"]
+    assert 1 <= len(cands) <= 5
+    for c in cands:
+        assert set(c) == {"id", "confidence", "title", "artist", "youtube_url", "cost", "key_shift", "tempo_scale"}
+        assert c["confidence"] == pytest.approx(100 * np.exp(-(c["cost"] / CFG.conf_tau) ** 2), abs=0.06)
+    assert songs[2].id in [c["id"] for c in cands]
+
+
+def test_api_confident_match_has_no_candidates(catalog):
+    songs, _, db = catalog
+    hum, _ = simulate_hum(np.random.default_rng(5), songs[2], CFG.sr)
+    body = TestClient(create_app(db_path=db)).post(
+        "/api/match-melody", files={"file": ("hum.wav", wav_bytes(hum), "audio/wav")}).json()
+    assert body["results"] and body["candidates"] == []
+
+
 def test_api_no_match_has_empty_details(catalog):
     _, _, db = catalog
     body = TestClient(create_app(db_path=db)).post(
         "/api/match-melody", files={"file": ("x.wav", wav_bytes(np.zeros(CFG.sr * 4)), "audio/wav")}).json()
     assert body["status"] == "no_match" and body["results"] == [] and body["details"] == []
+    assert body["candidates"] == []                   # silence: nothing to rank at all
     assert body["analysis"]["pitch_contour"] == []
 
 

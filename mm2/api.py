@@ -6,6 +6,8 @@ POST /api/match-melody keeps the V1 response contract the React client already r
 hum's pitch line `pitch_contour`) that replaces the DEMO placeholders in the V1 UI.
 `details[]` (same order as `results[]`) gives the measured numbers behind each result:
 alignment `cost` (semitones/step), `key_shift` (semitones) and `tempo_scale`.
+`candidates[]` is filled only when the hum was rejected (cost above max_cost): the closest songs,
+ranked, with the same fields plus those numbers, for the UI to show as low-confidence matches.
 `ai_insights` keeps its V1 name but is template text built from those numbers, not an AI model.
 
 status = "success"   : candidates returned, one clear winner
@@ -73,19 +75,26 @@ def create_app(db_path: Optional[str] = None, cfg: Optional[Config] = None,
             raise HTTPException(status_code=400, detail=str(exc))
         analysis = analyse_query(audio, cfg)
         outcome = matcher.match(analysis.pitch)
-        results, details = [], []
+        results, details, candidates = [], [], []
         if outcome.accepted:
             results = [{"id": h.id, "confidence": round(h.confidence, 1), "title": h.title,
                         "artist": h.artist, "youtube_url": h.youtube_url} for h in outcome.hits]
             # Extra, additive: the measured numbers behind each result, same order as `results`.
             details = [{"id": h.id, "cost": round(h.cost, 3), "key_shift": round(h.shift, 2),
                         "tempo_scale": h.scale} for h in outcome.hits]
+        elif outcome.hits:
+            # Rejected (cost above max_cost): `results` stays [] so V1 clients still see "no match",
+            # but the closest songs are listed, in ranking order, for the UI to show as low confidence.
+            candidates = [{"id": h.id, "confidence": round(h.confidence, 1), "title": h.title,
+                           "artist": h.artist, "youtube_url": h.youtube_url, "cost": round(h.cost, 3),
+                           "key_shift": round(h.shift, 2), "tempo_scale": h.scale} for h in outcome.hits]
         status = "no_match" if not outcome.accepted else ("ambiguous" if outcome.ambiguous else "success")
         return {
             "status": status,
             "reason": outcome.reason,
             "results": results,
             "details": details,
+            "candidates": candidates,
             "ai_insights": _insight(outcome),
             "analysis": {"duration_s": round(analysis.duration_s, 2),
                          "voiced_ratio": round(analysis.voiced_ratio, 3),

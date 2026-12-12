@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Activity, ArrowDownUp, ArrowUpRight, GitCompare, ListOrdered, Mic, ShieldCheck, Zap } from "lucide-react";
 import { useCountUp } from "../lib/useCountUp";
-import { LaboratoryCanvas, PitchContour, Spectrum } from "./MelodyVisuals";
+import { PitchContour, Spectrum } from "./MelodyVisuals";
+import LabView from "./LabView";
 import { PianoRoll, VinylRecord } from "./MusicArt";
 import { noteName as noteTagName } from "../lib/notes";
 
@@ -203,11 +204,11 @@ function MatchDetails({ detail }) {
   );
 }
 
-function MatchRow({ song, detail, index, isOpen, onOpen }) {
+function MatchRow({ song, detail, index, isOpen, onOpen, lowConfidence = false }) {
   const score = Math.min(100, Math.max(0, Number(song.confidence) || 0));
   const displayScore = useCountUp(score, { duration: 700 + index * 130, decimals: 1 });
   return (
-    <article className={`premium-match ${isOpen ? "is-expanded" : ""}`} style={{ "--row-delay": `${index * 60}ms` }}>
+    <article className={`premium-match ${isOpen ? "is-expanded" : ""} ${lowConfidence ? "is-low" : ""}`} style={{ "--row-delay": `${index * 60}ms` }}>
       <button className="match-main" type="button" onClick={onOpen} aria-expanded={isOpen}>
         <span className="rank">{String(index + 1).padStart(2, "0")}</span>
         <span className="match-info">
@@ -229,10 +230,14 @@ const NO_MATCH_TEXT = {
   cost_above_max: ["No confident match", "None of the songs lined up closely enough, so no guess is shown"],
 };
 
-export function MatchResults({ matches, details = [], status, reason, hasSearched, aiInsights, onSelect }) {
+export function MatchResults({ matches, details = [], candidates = [], status, reason, hasSearched, aiInsights, onSelect }) {
   const [expanded, setExpanded] = useState(null);
-  const detailFor = (id) => details?.find((d) => d.id === id);
+  const lowConfidence = matches.length === 0 && candidates.length > 0;
+  const rows = lowConfidence ? candidates : matches;
+  // candidates carry their own numbers; confident results get them from `details`
+  const detailFor = (song) => (lowConfidence ? song : details?.find((d) => d.id === song.id));
   const top = matches[0];
+  const closest = lowConfidence ? candidates[0] : null;
   const topScore = Math.min(100, Number(top?.confidence) || 0);
   const displayTopScore = useCountUp(topScore, { duration: 1100, decimals: 1 });
 
@@ -243,6 +248,10 @@ export function MatchResults({ matches, details = [], status, reason, hasSearche
     kicker = "No search yet";
     headline = "Hum something above.";
     subline = "Your ranked matches will appear here.";
+  } else if (lowConfidence) {
+    kicker = "No confident match · closest songs below, low confidence";
+    headline = closest.title;
+    subline = `${closest.artist} · pitch error ${closest.cost.toFixed(2)} semitones/step, the limit for a confident match is 0.60`;
   } else if (!top) {
     [headline, subline] = NO_MATCH_TEXT[reason] || NO_MATCH_TEXT.cost_above_max;
     kicker = "Result";
@@ -260,19 +269,20 @@ export function MatchResults({ matches, details = [], status, reason, hasSearche
           <span>{subline}</span>
         </div>
         {top && <div className="signal-score"><small>match score</small><b>{displayTopScore.toFixed(1)}</b></div>}
+        {closest && <div className="signal-score is-low"><small>match score</small><b>{closest.confidence.toFixed(1)}</b></div>}
       </div>
-      {matches.length > 0 && (
-        <div className="match-list premium-list">
-          {matches.slice(0, 5).map((song, index) => {
+      {rows.length > 0 && (
+        <div className={`match-list premium-list ${lowConfidence ? "is-low" : ""}`}>
+          {rows.slice(0, 5).map((song, index) => {
             const rowId = song.id || index;
             const isOpen = expanded === rowId;
-            return <MatchRow key={rowId} song={song} detail={detailFor(song.id)} index={index} isOpen={isOpen} onOpen={() => { setExpanded(isOpen ? null : rowId); onSelect?.(song); }} />;
+            return <MatchRow key={rowId} song={song} detail={detailFor(song)} index={index} lowConfidence={lowConfidence} isOpen={isOpen} onOpen={() => { setExpanded(isOpen ? null : rowId); onSelect?.(song); }} />;
           })}
         </div>
       )}
-      {matches.length > 0 && (
+      {rows.length > 0 && (
         <p className="score-note">
-          Match score = 100 · exp(−(pitch error ÷ 0.9)²). It ranks candidates; it is not a probability. Open a song to see its numbers.
+          Match score = 100 · exp(−(pitch error ÷ 0.9)²), out of 100. It ranks candidates; it is not a probability.{lowConfidence ? " A confident match needs a pitch error of 0.60 or less, a score of about 64." : ""} Open a song to see its numbers.
         </p>
       )}
       {aiInsights && <div className="insight-block"><div><p className="eyebrow">Matcher notes</p><p>{aiInsights}</p></div></div>}
@@ -304,7 +314,7 @@ export function MelodyDNA({ analysis, selectedSong, details = [] }) {
   );
 }
 
-export function MelodyLab() {
+export function MelodyLab({ audioUrl, isRecording, analyserRef, contour }) {
   const [mode, setMode] = useState("waveform");
   const [labMode, setLabMode] = useState(() => {
     const saved = localStorage.getItem("melodymatch-lab-mode");
@@ -335,7 +345,7 @@ export function MelodyLab() {
 
   return (
     <ScrollSection id="melody-lab" eyebrow="06" title="Melody lab">
-      <p className="section-lede">What sound looks like beneath the surface. The pictures are illustrations; turn on lab mode to see the settings the V2 engine really uses.</p>
+      <p className="section-lede">Your own recording, four ways: live while you record, then the whole take. The spectrum and spectrogram are Fourier transforms computed in this page.</p>
       <div className="lab-controls">
         <div className="lab-tabs" role="tablist" aria-label="Melody lab visualizations">
           {tabs.map(([key, label], index) => (
@@ -359,8 +369,7 @@ export function MelodyLab() {
         </button>
       </div>
       <div className="lab-frame">
-        <div className="visual-label">Illustration · {tabs.find(([key]) => key === mode)[1].toLowerCase()}</div>
-        <LaboratoryCanvas mode={mode} />
+        <LabView mode={mode} audioUrl={audioUrl} isRecording={isRecording} analyserRef={analyserRef} contour={contour} />
         {labMode && (
           <div className="lab-readout">
             {ENGINE_SETTINGS.map(([label, value]) => <span key={label}>{label} <b>{value}</b></span>)}

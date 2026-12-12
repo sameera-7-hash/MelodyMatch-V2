@@ -114,7 +114,7 @@ then open http://localhost:5174 (it forwards `/api` to port 8000 itself, so it n
 
 ### 4b. Songs straight from YouTube (what `data/melody.db` holds now)
 
-`data/catalog_youtube.csv` lists the current 6 songs. To add one, add a row
+`data/catalog_youtube.csv` lists the current 10 songs. To add one, add a row
 (`id,title,artist,youtube_url`) and run the same command again; songs already in the database
 are skipped. Each song's audio is downloaded, turned into its pitch line, and deleted.
 ```powershell
